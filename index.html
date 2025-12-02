@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>霓虹競技場</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #000;
+            color: #fff;
+            font-family: 'Orbitron', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            text-align: center;
+        }
+
+        h1 {
+            color: #0ff;
+            text-shadow: 0 0 10px #0ff, 0 0 20px #0ff;
+            margin: 0;
+        }
+
+        #ui-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 24px;
+            z-index: 10;
+        }
+
+        #score-label {
+            color: #fff;
+            text-shadow: 0 0 5px #fff;
+        }
+
+        #score {
+            color: #f0f;
+            text-shadow: 0 0 10px #f0f, 0 0 20px #f0f;
+            font-weight: bold;
+        }
+
+        canvas {
+            background-color: #0a0a0a;
+            border: 2px solid #0ff;
+            box-shadow: 0 0 20px #0ff;
+            border-radius: 10px;
+            max-width: 100%;
+            max-height: 80vh;
+            aspect-ratio: 4 / 3;
+        }
+
+        #game-over-modal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(10, 10, 10, 0.9);
+            border: 2px solid #f0f;
+            box-shadow: 0 0 20px #f0f;
+            border-radius: 15px;
+            padding: 30px;
+            display: none; /* 預設隱藏 */
+            z-index: 100;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+
+        #game-over-modal h2 {
+            color: #f0f;
+            text-shadow: 0 0 10px #f0f;
+            margin: 0;
+            font-size: 2.5rem;
+        }
+
+        #final-score {
+            font-size: 1.5rem;
+            color: #fff;
+        }
+
+        #restart-button {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;
+            padding: 12px 25px;
+            background-color: #000;
+            color: #0f0;
+            border: 2px solid #0f0;
+            border-radius: 8px;
+            cursor: pointer;
+            text-shadow: 0 0 10px #0f0;
+            box-shadow: 0 0 15px #0f0;
+            transition: all 0.3s ease;
+        }
+
+        #restart-button:hover {
+            background-color: #0f0;
+            color: #000;
+            text-shadow: none;
+            box-shadow: 0 0 25px #0f0;
+        }
+
+        #start-button {
+            /* 與 restart-button 樣式相同，但顏色不同 */
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.5rem;
+            padding: 15px 30px;
+            background-color: #000;
+            color: #0ff;
+            border: 2px solid #0ff;
+            border-radius: 8px;
+            cursor: pointer;
+            text-shadow: 0 0 10px #0ff;
+            box-shadow: 0 0 15px #0ff;
+            transition: all 0.3s ease;
+            display: block; /* 初始顯示 */
+            position: absolute;
+        }
+
+        #start-button:hover {
+            background-color: #0ff;
+            color: #000;
+            text-shadow: none;
+            box-shadow: 0 0 25px #0ff;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>霓虹競技場</h1>
+
+    <div id="ui-container">
+        <span id="score-label">得分: </span>
+        <span id="score">0</span>
+    </div>
+
+    <!-- 遊戲畫布 -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- 初始開始按鈕 -->
+    <button id="start-button">開始遊戲</button>
+
+    <!-- 遊戲結束彈窗 -->
+    <div id="game-over-modal">
+        <h2>遊戲結束</h2>
+        <div id="final-score">你的得分: 0</div>
+        <button id="restart-button">重新開始</button>
+    </div>
+
+    <script>
+        // --- 設置 ---
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+
+        const scoreEl = document.getElementById('score');
+        const finalScoreEl = document.getElementById('final-score');
+        const gameOverModal = document.getElementById('game-over-modal');
+        const restartButton = document.getElementById('restart-button');
+        const startButton = document.getElementById('start-button');
+
+        // 調整畫布大小
+        function resizeCanvas() {
+            const maxWidth = window.innerWidth * 0.9;
+            const maxHeight = window.innerHeight * 0.8;
+            const ratio = 4 / 3;
+
+            if (maxWidth / maxHeight > ratio) {
+                canvas.height = Math.min(maxHeight, 800);
+                canvas.width = canvas.height * ratio;
+            } else {
+                canvas.width = Math.min(maxWidth, 1000);
+                canvas.height = canvas.width / ratio;
+            }
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- 遊戲物件類別 ---
+
+        // 玩家
+        class Player {
+            constructor(x, y, radius, color) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.color = color;
+                this.speed = 5;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2, false);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                
+                // 霓虹光暈
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 20;
+                ctx.fill();
+                ctx.shadowBlur = 0; // 重置
+            }
+
+            update() {
+                this.draw();
+                // 邊界檢測
+                if (keys['w'] || keys['ArrowUp']) {
+                    this.y = Math.max(this.radius, this.y - this.speed);
+                }
+                if (keys['s'] || keys['ArrowDown']) {
+                    this.y = Math.min(canvas.height - this.radius, this.y + this.speed);
+                }
+                if (keys['a'] || keys['ArrowLeft']) {
+                    this.x = Math.max(this.radius, this.x - this.speed);
+                }
+                if (keys['d'] || keys['ArrowRight']) {
+                    this.x = Math.min(canvas.width - this.radius, this.x + this.speed);
+                }
+            }
+        }
+
+        // 投射物 (子彈)
+        class Projectile {
+            constructor(x, y, radius, color, velocity) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.color = color;
+                this.velocity = velocity;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2, false);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 15;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            update() {
+                this.draw();
+                this.x += this.velocity.x * 7; // 子彈速度
+                this.y += this.velocity.y * 7;
+            }
+        }
+
+        // 敵人
+        class Enemy {
+            constructor(x, y, radius, color, velocity) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.color = color;
+                this.velocity = velocity;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2, false);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 18;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            update() {
+                this.draw();
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+            }
+        }
+
+        // 粒子 (用於爆炸效果)
+        class Particle {
+            constructor(x, y, radius, color, velocity) {
+                this.x = x;
+                this.y = y;
+                this.radius = radius;
+                this.color = color;
+                this.velocity = velocity;
+                this.alpha = 1; // 透明度
+                this.friction = 0.98; // 摩擦力
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2, false);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                
+                ctx.shadowColor = this.color;
+                ctx.shadowBlur = 10;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                
+                ctx.restore();
+            }
+
+            update() {
+                this.draw();
+                this.velocity.x *= this.friction;
+                this.velocity.y *= this.friction;
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+                this.alpha -= 0.02; // 漸漸消失
+            }
+        }
+
+        // --- 遊戲變數 ---
+        let player;
+        let projectiles = [];
+        let enemies = [];
+        let particles = [];
+        let score = 0;
+        let animationId;
+        let enemySpawnInterval;
+        let isGameOver = false;
+        let keys = {}; // 追蹤按鍵狀態
+        let mouse = { x: 0, y: 0 };
+
+        // --- 遊戲初始化 ---
+        function init() {
+            isGameOver = false;
+            player = new Player(canvas.width / 2, canvas.height / 2, 15, '#0ff'); // 玩家：青色
+            projectiles = [];
+            enemies = [];
+            particles = [];
+            score = 0;
+            scoreEl.textContent = 0;
+            gameOverModal.style.display = 'none';
+            
+            // 清除舊的計時器（如果有的話）
+            if (enemySpawnInterval) clearInterval(enemySpawnInterval);
+            
+            // 開始生成敵人
+            spawnEnemies();
+            
+            // 開始遊戲循環
+            if (animationId) cancelAnimationFrame(animationId);
+            animate();
+        }
+
+        // --- 生成敵人 ---
+        function spawnEnemies() {
+            enemySpawnInterval = setInterval(() => {
+                if (isGameOver) return;
+                
+                const radius = Math.random() * (30 - 10) + 10; // 隨機大小
+                let x, y;
+
+                // 隨機在畫布外圍生成
+                if (Math.random() < 0.5) {
+                    x = Math.random() < 0.5 ? 0 - radius : canvas.width + radius;
+                    y = Math.random() * canvas.height;
+                } else {
+                    x = Math.random() * canvas.width;
+                    y = Math.random() < 0.5 ? 0 - radius : canvas.height + radius;
+                }
+
+                const color = '#0f0'; // 敵人：綠色
+                
+                // 計算朝向玩家的速度
+                const angle = Math.atan2(player.y - y, player.x - x);
+                const speed = 1.5 + score * 0.001; // 隨分數增加速度
+                const velocity = {
+                    x: Math.cos(angle) * speed,
+                    y: Math.sin(angle) * speed
+                };
+
+                enemies.push(new Enemy(x, y, radius, color, velocity));
+            }, 1000); // 每 1 秒生成一個
+        }
+
+        // --- 遊戲循環 ---
+        let frameCount = 0; // 用於敵人重新定位
+        function animate() {
+            if (isGameOver) {
+                // 遊戲結束時顯示彈窗
+                finalScoreEl.textContent = `你的得分: ${score}`;
+                gameOverModal.style.display = 'flex';
+                clearInterval(enemySpawnInterval); // 停止生成敵人
+                return;
+            }
+            
+            animationId = requestAnimationFrame(animate);
+            frameCount++;
+
+            // 繪製帶有殘影效果的背景
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 更新玩家
+            player.update();
+
+            // 更新粒子
+            particles.forEach((particle, index) => {
+                if (particle.alpha <= 0) {
+                    particles.splice(index, 1);
+                } else {
+                    particle.update();
+                }
+            });
+
+            // 更新投射物
+            projectiles.forEach((projectile, projIndex) => {
+                projectile.update();
+
+                // 移除超出畫布的投射物
+                if (projectile.x + projectile.radius < 0 ||
+                    projectile.x - projectile.radius > canvas.width ||
+                    projectile.y + projectile.radius < 0 ||
+                    projectile.y - projectile.radius > canvas.height) {
+                    setTimeout(() => {
+                        projectiles.splice(projIndex, 1);
+                    }, 0);
+                }
+            });
+
+            // 更新敵人
+            enemies.forEach((enemy, enemyIndex) => {
+                enemy.update();
+
+                // 敵人重新定位 (每 120 幀)
+                if (frameCount % 120 === 0) {
+                    const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+                    const speed = 1.5 + score * 0.001;
+                    enemy.velocity.x = Math.cos(angle) * speed;
+                    enemy.velocity.y = Math.sin(angle) * speed;
+                }
+
+                // 檢測敵人與玩家碰撞
+                const distPlayer = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+                if (distPlayer - enemy.radius - player.radius < 1) {
+                    isGameOver = true; // 遊戲結束
+                }
+
+                // 檢測敵人與投射物碰撞
+                projectiles.forEach((projectile, projIndex) => {
+                    const distProj = Math.hypot(projectile.x - enemy.x, projectile.y - enemy.y);
+                    
+                    if (distProj - enemy.radius - projectile.radius < 1) {
+                        
+                        // 產生爆炸粒子
+                        for (let i = 0; i < enemy.radius * 0.5; i++) {
+                            particles.push(new Particle(
+                                projectile.x,
+                                projectile.y,
+                                Math.random() * 2 + 1,
+                                enemy.color,
+                                {
+                                    x: (Math.random() - 0.5) * (Math.random() * 6),
+                                    y: (Math.random() - 0.5) * (Math.random() * 6)
+                                }
+                            ));
+                        }
+
+                        // 敵人縮小或消失
+                        if (enemy.radius - 10 > 10) {
+                            // 敵人縮小
+                            // gsap.to(enemy, { radius: enemy.radius - 10, duration: 0.1 }); // 註解掉 gsap
+                            enemy.radius -= 10; // 不使用 GSAP 的簡易版
+                            
+                            // 增加分數
+                            score += 50;
+                            
+                            // 延遲移除投射物
+                            setTimeout(() => {
+                                projectiles.splice(projIndex, 1);
+                            }, 0);
+                        } else {
+                            // 增加分數
+                            score += 150;
+
+                            // 延遲移除敵人
+                            setTimeout(() => {
+                                enemies.splice(enemyIndex, 1);
+                                projectiles.splice(projIndex, 1);
+                            }, 0);
+                        }
+                        
+                        scoreEl.textContent = score;
+                    }
+                });
+            });
+        }
+
+        // --- 事件監聽 ---
+
+        // 監聽滑鼠點擊 (射擊)
+        canvas.addEventListener('click', (event) => {
+            if (isGameOver) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+
+            const mouseX = (event.clientX - rect.left) * scaleX;
+            const mouseY = (event.clientY - rect.top) * scaleY;
+
+            const angle = Math.atan2(mouseY - player.y, mouseX - player.x);
+            const velocity = {
+                x: Math.cos(angle),
+                y: Math.sin(angle)
+            };
+
+            projectiles.push(new Projectile(
+                player.x,
+                player.y,
+                5,
+                '#f0f', // 子彈：洋紅色
+                velocity
+            ));
+        });
+        
+        // 監聽滑鼠移動 (用於未來可能的瞄準)
+        canvas.addEventListener('mousemove', (event) => {
+             const rect = canvas.getBoundingClientRect();
+             mouse.x = event.clientX - rect.left;
+             mouse.y = event.clientY - rect.top;
+        });
+
+        // 監聽鍵盤按鍵
+        window.addEventListener('keydown', (e) => {
+            keys[e.key] = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            keys[e.key] = false;
+        });
+
+        // 重新開始按鈕
+        restartButton.addEventListener('click', () => {
+            init(); // 重新初始化遊戲
+        });
+        
+        // 開始遊戲按鈕
+        startButton.addEventListener('click', () => {
+            startButton.style.display = 'none'; // 隱藏開始按鈕
+            canvas.style.display = 'block'; // 顯示畫布 (雖然它已經是 block)
+            init(); // 初始化並開始遊戲
+        });
+
+        // 初始隱藏畫布，顯示開始按鈕
+        // (我們在 CSS 中已經隱藏了 modal，所以只需處理 startButton)
+        // 為了讓玩家先看到標題，我們讓畫布一 comienzo 就顯示，但遊戲循環在按下 start 後才開始
+        
+        // 注意：我們不在這裡呼叫 init() 或 animate()
+        // 遊戲將在點擊 "開始遊戲" 按鈕後開始
+
+    </script>
+</body>
+</html>
